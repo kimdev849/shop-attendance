@@ -6,6 +6,7 @@ import { ScheduleModule } from "@nestjs/schedule";
 
 import { PrismaModule } from "./prisma/prisma.module";
 import { JwtAuthGuard } from "./common/guards/jwt-auth.guard";
+import { TenantModule } from "./common/tenant/tenant.module";
 
 import { AuthModule } from "./modules/auth/auth.module";
 import { UsersModule } from "./modules/users/users.module";
@@ -21,6 +22,7 @@ import { NotificationsModule } from "./modules/notifications/notifications.modul
 import { AuditModule } from "./modules/audit/audit.module";
 import { SyncModule } from "./modules/sync/sync.module";
 import { DashboardModule } from "./modules/dashboard/dashboard.module";
+import { CompaniesModule } from "./modules/companies/companies.module";
 
 @Module({
   imports: [
@@ -28,6 +30,7 @@ import { DashboardModule } from "./modules/dashboard/dashboard.module";
     ThrottlerModule.forRoot([{ ttl: 60000, limit: 120 }]),
     ScheduleModule.forRoot(),
     PrismaModule,
+    TenantModule,
 
     AuthModule,
     UsersModule,
@@ -43,6 +46,7 @@ import { DashboardModule } from "./modules/dashboard/dashboard.module";
     AuditModule,
     SyncModule,
     DashboardModule,
+    CompaniesModule,
   ],
   providers: [
     // JwtAuthGuard global: toute route est protégée par défaut, sauf celles

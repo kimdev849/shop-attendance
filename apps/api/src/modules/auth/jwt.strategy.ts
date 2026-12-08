@@ -19,6 +19,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (!user || !user.isActive) {
       throw new UnauthorizedException("Session invalide.");
     }
-    return { userId: user.id, email: user.email, role: user.role };
+    // companyId est relu à chaque requête : un changement d'entreprise prend
+    // effet immédiatement, sans attendre l'expiration du token.
+    return { userId: user.id, email: user.email, role: user.role, companyId: user.companyId ?? null };
   }
 }

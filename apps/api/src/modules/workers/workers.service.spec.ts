@@ -23,6 +23,10 @@ describe("WorkersService", () => {
       repository as unknown as WorkersRepository,
       auditService,
       { uploadCheckInPhoto: jest.fn().mockResolvedValue(null) } as any,
+      {
+        shopFilter: jest.fn().mockResolvedValue({}),
+        assertShopAccess: jest.fn().mockResolvedValue(undefined),
+      } as any,
     );
   });
 
@@ -33,7 +37,7 @@ describe("WorkersService", () => {
 
       const result = await service.create(
         { employeeNumber: "EMP-1000", firstName: "Jean", lastName: "Dupont" } as any,
-        "admin-1",
+        { userId: "admin-1", role: "ADMIN" } as any,
       );
 
       expect(result).toEqual({ id: "w1", employeeNumber: "EMP-1000" });

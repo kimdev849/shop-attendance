@@ -1,6 +1,7 @@
 import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { UserRole } from "@prisma/client";
 import * as argon2 from "argon2";
+import { TenantService } from "../../common/tenant/tenant.service";
 import { UsersRepository } from "./users.repository";
 import { CreateUserDto } from "./dto/create-user.dto";
 import { UpdateUserDto } from "./dto/update-user.dto";
@@ -9,11 +10,15 @@ import { UpdateUserDto } from "./dto/update-user.dto";
 export interface Actor {
   userId: string;
   role: string;
+  companyId?: string | null;
 }
 
 @Injectable()
 export class UsersService {
-  constructor(private readonly repository: UsersRepository) {}
+  constructor(
+    private readonly repository: UsersRepository,
+    private readonly tenant: TenantService,
+  ) {}
 
   /**
    * Le compte SUPER_ADMIN (support/vendeur) est invisible et intouchable
@@ -31,6 +36,10 @@ export class UsersService {
       // 404 et non 403 : le compte n'est pas censé exister aux yeux d'un ADMIN.
       throw new NotFoundException("Utilisateur introuvable.");
     }
+    // Cloisonnement : un ADMIN ne gère que les comptes de son entreprise.
+    if (actor && !this.isSuperAdminViewer(actor) && user.companyId !== (actor.companyId ?? null)) {
+      throw new NotFoundException("Utilisateur introuvable.");
+    }
     return user;
   }
 
@@ -39,25 +48,35 @@ export class UsersService {
       throw new ForbiddenException("Vous n'avez pas les permissions nécessaires pour cette action.");
     }
     const passwordHash = await argon2.hash(dto.password);
+    // Un ADMIN crée des comptes dans sa seule entreprise : le companyId reçu
+    // est ignoré pour lui (impossible de rattacher un compte ailleurs).
+    const companyId = this.isSuperAdminViewer(actor)
+      ? dto.companyId ?? null
+      : actor?.companyId ?? null;
     const user = await this.repository.create({
       email: dto.email,
       passwordHash,
       role: dto.role,
+      companyId,
     });
     return { id: user.id, email: user.email, role: user.role };
   }
 
-  async findAll(params: { search?: string; role?: string; page?: number; limit?: number }) {
+  async findAll(
+    params: { search?: string; role?: string; page?: number; limit?: number },
+    actor?: Actor,
+  ) {
     const { search, role, page = 1, limit = 20 } = params;
-    const where: any = {};
 
     // SUPER_ADMIN exclu de la liste (invisible), sauf filtre explicite d'un
     // SUPER_ADMIN lui-même via l'API.
-    if (role === UserRole.SUPER_ADMIN) {
+    if (role === UserRole.SUPER_ADMIN && !this.isSuperAdminViewer(actor)) {
       return { data: [], total: 0, page, limit, totalPages: 0 };
     }
-    where.role = { not: UserRole.SUPER_ADMIN };
+    // Cloisonnement : seuls les comptes de la même entreprise sont listés.
+    const where: any = { ...this.tenant.companyFilter(actor) };
     if (role) where.role = role;
+    else where.role = { not: UserRole.SUPER_ADMIN };
 
     if (search) {
       where.OR = [
@@ -83,6 +102,10 @@ export class UsersService {
       throw new ForbiddenException("Vous n'avez pas les permissions nécessaires pour cette action.");
     }
     const updateData: any = { ...dto };
+    // Seul un SUPER_ADMIN peut déplacer un compte vers une autre entreprise.
+    if (!this.isSuperAdminViewer(actor)) {
+      delete updateData.companyId;
+    }
     if ((dto as any).password) {
       updateData.passwordHash = await argon2.hash((dto as any).password);
       delete updateData.password;

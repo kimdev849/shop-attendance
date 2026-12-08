@@ -45,7 +45,14 @@ export class ShopsRepository {
     return this.prisma.shop.count({ where });
   }
 
-  async create(data: { name: string; code: string; address?: string; phone?: string }) {
+  async create(data: {
+    name: string;
+    code: string;
+    address?: string;
+    city?: string;
+    managerId?: string;
+    companyId?: string | null;
+  }) {
     return this.prisma.shop.create({ data });
   }
 

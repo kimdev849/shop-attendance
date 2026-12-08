@@ -12,13 +12,14 @@ export class SchedulesRepository {
 
   async findMany(params: {
     workerId?: string;
-    shopId?: string;
+    /** Filtre de périmètre déjà calculé (`{ shopId: ... }` ou `{}`). */
+    shopFilter?: Record<string, any>;
     dayOfWeek?: DayOfWeek;
   }) {
     return this.prisma.schedule.findMany({
       where: {
+        ...(params.shopFilter ?? {}),
         workerId: params.workerId ?? undefined,
-        shopId: params.shopId ?? undefined,
         dayOfWeek: params.dayOfWeek ?? undefined,
       },
       include: {

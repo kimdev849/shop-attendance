@@ -12,7 +12,23 @@ export class ReportsService {
     return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
   }
 
-  async attendanceReport(params: { from: string; to: string; shopId?: string; workerId?: string }) {
+  /**
+   * Traduit le périmètre de l'appelant en filtre Prisma. `null` = toutes les
+   * entreprises (SUPER_ADMIN). Un `shopId` demandé hors périmètre donne une
+   * liste vide, jamais les données d'une autre entreprise.
+   */
+  private shopFilter(shopIds: string[] | null | undefined, requested?: string) {
+    if (shopIds === null || shopIds === undefined) {
+      return requested ? { shopId: requested } : {};
+    }
+    const ids = requested ? (shopIds.includes(requested) ? [requested] : []) : shopIds;
+    return { shopId: { in: ids } };
+  }
+
+  async attendanceReport(
+    params: { from: string; to: string; shopId?: string; workerId?: string },
+    shopIds?: string[] | null,
+  ) {
     const from = this.dateOnly(new Date(params.from));
     const to = this.dateOnly(new Date(params.to));
     // Add one day to include the end date
@@ -21,12 +37,15 @@ export class ReportsService {
     return this.repository.findAttendanceReport({
       from,
       to,
-      shopId: params.shopId,
+      shopFilter: this.shopFilter(shopIds, params.shopId),
       workerId: params.workerId,
     });
   }
 
-  async penaltyReport(params: { from: string; to: string; shopId?: string; status?: string }) {
+  async penaltyReport(
+    params: { from: string; to: string; shopId?: string; status?: string },
+    shopIds?: string[] | null,
+  ) {
     const from = this.dateOnly(new Date(params.from));
     const to = this.dateOnly(new Date(params.to));
     to.setUTCDate(to.getUTCDate() + 1);
@@ -34,7 +53,7 @@ export class ReportsService {
     return this.repository.findPenaltyReport({
       from,
       to,
-      shopId: params.shopId,
+      shopFilter: this.shopFilter(shopIds, params.shopId),
       status: params.status,
     });
   }
@@ -114,7 +133,7 @@ export class ReportsService {
     return csvRows.join("\n");
   }
 
-  async latenessReport(params: { from: string; to: string; shopId?: string }) {
+  async latenessReport(params: { from: string; to: string; shopId?: string }, shopIds?: string[] | null) {
     const from = this.dateOnly(new Date(params.from));
     const to = this.dateOnly(new Date(params.to));
     to.setUTCDate(to.getUTCDate() + 1);
@@ -122,7 +141,7 @@ export class ReportsService {
     return this.repository.findAttendanceReport({
       from,
       to,
-      shopId: params.shopId,
+      shopFilter: this.shopFilter(shopIds, params.shopId),
     });
   }
 
@@ -131,8 +150,8 @@ export class ReportsService {
     return [];
   }
 
-  async penaltiesReport(params: { from: string; to: string; shopId?: string }) {
-    return this.penaltyReport(params);
+  async penaltiesReport(params: { from: string; to: string; shopId?: string }, shopIds?: string[] | null) {
+    return this.penaltyReport(params, shopIds);
   }
 
   private toDateString(value: any): string {

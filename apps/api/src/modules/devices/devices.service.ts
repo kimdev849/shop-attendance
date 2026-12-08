@@ -1,4 +1,5 @@
 import { Injectable, Logger, NotFoundException } from "@nestjs/common";
+import { ScopeActor, TenantService } from "../../common/tenant/tenant.service";
 import { DevicesRepository } from "./devices.repository";
 import { CreateDeviceDto } from "./dto/create-device.dto";
 import { UpdateDeviceDto } from "./dto/update-device.dto";
@@ -7,13 +8,19 @@ import { UpdateDeviceDto } from "./dto/update-device.dto";
 export class DevicesService {
   private readonly logger = new Logger(DevicesService.name);
 
-  constructor(private readonly repository: DevicesRepository) {}
+  constructor(
+    private readonly repository: DevicesRepository,
+    private readonly tenant: TenantService,
+  ) {}
 
   async create(dto: CreateDeviceDto) {
     return this.repository.create(dto);
   }
 
-  async findAll(params?: string | { search?: string; shopId?: string; status?: string; page?: number; limit?: number }) {
+  async findAll(
+    params?: string | { search?: string; shopId?: string; status?: string; page?: number; limit?: number },
+    actor?: ScopeActor,
+  ) {
     try {
       // Auto-mark stale devices before listing
       await this.repository.markStaleDevicesOffline();
@@ -22,8 +29,10 @@ export class DevicesService {
         return this.repository.findMany({ where: { shopId: params } });
       }
       const { page = 1, limit = 20 } = params ?? {};
-      const where: any = {};
-      if (params?.shopId) where.shopId = params.shopId;
+      // Cloisonnement : le shopId demandé ne peut pas sortir du périmètre.
+      const scope = await this.tenant.shopFilter(actor, "shopId");
+      const where: any = { ...scope };
+      if (!scope.shopId && params?.shopId) where.shopId = params.shopId;
       if (params?.search) {
         where.OR = [
           { name: { contains: params.search, mode: "insensitive" } },
@@ -51,14 +60,18 @@ export class DevicesService {
     }
   }
 
-  async findOne(id: string) {
+  async findOne(id: string, actor?: ScopeActor) {
     const device = await this.repository.findById(id);
     if (!device) throw new NotFoundException("Tablette introuvable.");
+    await this.tenant.assertShopAccess(actor, device.shopId);
     return device;
   }
 
-  async update(id: string, dto: UpdateDeviceDto) {
-    await this.ensureExists(id);
+  async update(id: string, dto: UpdateDeviceDto, actor?: ScopeActor) {
+    await this.ensureExists(id, actor);
+    if ((dto as any).shopId !== undefined) {
+      await this.tenant.assertShopAccess(actor, (dto as any).shopId);
+    }
     return this.repository.update(id, dto);
   }
 
@@ -80,9 +93,10 @@ export class DevicesService {
     return device;
   }
 
-  private async ensureExists(id: string) {
+  private async ensureExists(id: string, actor?: ScopeActor) {
     const device = await this.repository.findById(id);
     if (!device) throw new NotFoundException("Tablette introuvable.");
+    await this.tenant.assertShopAccess(actor, device.shopId);
     return device;
   }
 }

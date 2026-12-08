@@ -51,6 +51,7 @@ describe("AttendanceService", () => {
       schedulesService,
       penaltyCalculator,
       { uploadCheckInPhoto: jest.fn().mockResolvedValue(null) } as any,
+      { assertShopAccess: jest.fn().mockResolvedValue(undefined) } as any,
     );
   });
 

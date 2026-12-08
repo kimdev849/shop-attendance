@@ -2,8 +2,10 @@ import { Controller, Get, Header, Query, Res, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { Response } from "express";
 import { UserRole } from "@prisma/client";
+import { CurrentUser } from "../../common/decorators/current-user.decorator";
 import { Roles } from "../../common/decorators/roles.decorator";
 import { RolesGuard } from "../../common/guards/roles.guard";
+import { ScopeActor, TenantService } from "../../common/tenant/tenant.service";
 import { ReportsService } from "./reports.service";
 
 @ApiTags("reports")
@@ -12,10 +14,14 @@ import { ReportsService } from "./reports.service";
 @Roles(UserRole.ADMIN, UserRole.SHOP_MANAGER)
 @Controller({ path: "reports", version: "1" })
 export class ReportsController {
-  constructor(private readonly reportsService: ReportsService) {}
+  constructor(
+    private readonly reportsService: ReportsService,
+    private readonly tenant: TenantService,
+  ) {}
 
   @Get("attendance")
   async attendance(
+    @CurrentUser() actor: ScopeActor,
     @Query("from") from: string,
     @Query("to") to: string,
     @Query("shopId") shopId?: string,
@@ -23,7 +29,8 @@ export class ReportsController {
     @Query("format") format: "json" | "excel" = "json",
     @Res({ passthrough: true }) res?: Response,
   ) {
-    const rows = await this.reportsService.attendanceReport({ from, to, shopId, workerId });
+    const shopIds = await this.tenant.accessibleShopIds(actor);
+    const rows = await this.reportsService.attendanceReport({ from, to, shopId, workerId }, shopIds);
     if (format === "excel") {
       const flat = this.reportsService.flattenAttendanceForExport(rows);
       const buffer = await this.reportsService.toExcelWorkbook([
@@ -44,16 +51,18 @@ export class ReportsController {
    */
   @Get("export")
   async exportAll(
+    @CurrentUser() actor: ScopeActor,
     @Query("from") from: string,
     @Query("to") to: string,
     @Query("shopId") shopId?: string,
     @Res({ passthrough: true }) res?: Response,
   ) {
+    const shopIds = await this.tenant.accessibleShopIds(actor);
     const [attendance, lateness, absences, penalties] = await Promise.all([
-      this.reportsService.attendanceReport({ from, to, shopId }),
-      this.reportsService.latenessReport({ from, to, shopId }),
+      this.reportsService.attendanceReport({ from, to, shopId }, shopIds),
+      this.reportsService.latenessReport({ from, to, shopId }, shopIds),
       this.reportsService.absencesReport({ from, to, shopId }),
-      this.reportsService.penaltiesReport({ from, to, shopId }),
+      this.reportsService.penaltiesReport({ from, to, shopId }, shopIds),
     ]);
 
     const buffer = await this.reportsService.toExcelWorkbook([

@@ -27,6 +27,7 @@ export class UsersRepository {
         id: true,
         email: true,
         role: true,
+        companyId: true,
         createdAt: true,
         updatedAt: true,
       },
@@ -37,7 +38,12 @@ export class UsersRepository {
     return this.prisma.user.count({ where });
   }
 
-  async create(data: { email: string; passwordHash: string; role: string }) {
+  async create(data: {
+    email: string;
+    passwordHash: string;
+    role: string;
+    companyId?: string | null;
+  }) {
     return this.prisma.user.create({
       data: {
         ...data,

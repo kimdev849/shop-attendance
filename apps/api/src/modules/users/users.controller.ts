@@ -23,17 +23,21 @@ export class UsersController {
 
   @Get()
   findAll(
+    @CurrentUser() actor: Actor,
     @Query("search") search?: string,
     @Query("role") role?: string,
     @Query("page") page?: string,
     @Query("limit") limit?: string,
   ) {
-    return this.usersService.findAll({
-      search,
-      role,
-      page: page ? Number(page) : undefined,
-      limit: limit ? Number(limit) : undefined,
-    });
+    return this.usersService.findAll(
+      {
+        search,
+        role,
+        page: page ? Number(page) : undefined,
+        limit: limit ? Number(limit) : undefined,
+      },
+      actor,
+    );
   }
 
   @Get(":id")

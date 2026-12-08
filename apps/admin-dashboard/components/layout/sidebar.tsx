@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
   Store,
+  Building2,
   Users,
   UserCog,
   Clock,
@@ -23,6 +24,7 @@ import { useAuth } from "@/lib/auth";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Tableau de bord", icon: LayoutDashboard },
+  { href: "/companies", label: "Entreprises", icon: Building2, superAdminOnly: true },
   { href: "/shops", label: "Shops", icon: Store },
   { href: "/workers", label: "Travailleurs", icon: Users },
   { href: "/attendance", label: "Pointages", icon: Clock },
@@ -66,13 +68,20 @@ export function useSidebar() {
   return useContext(SidebarContext);
 }
 
+/** Filtre les entrées de navigation selon le rôle connecté. */
+function visibleItems(role?: string) {
+  return NAV_ITEMS.filter(
+    (item: any) =>
+      (!item.adminOnly || role === "ADMIN" || role === "SUPER_ADMIN") &&
+      (!item.superAdminOnly || role === "SUPER_ADMIN"),
+  );
+}
+
 /* ─── Desktop sidebar ─── */
 function DesktopSidebar() {
   const pathname = usePathname();
   const { user, logout } = useAuth();
-  const items = NAV_ITEMS.filter(
-    (item: any) => !item.adminOnly || user?.role === "ADMIN" || user?.role === "SUPER_ADMIN",
-  );
+  const items = visibleItems(user?.role);
 
   return (
     <aside className="hidden lg:flex lg:w-60 lg:shrink-0 lg:flex-col lg:border-r lg:border-border/50 lg:bg-card/80 lg:backdrop-blur-sm">
@@ -135,9 +144,7 @@ function DesktopSidebar() {
 function MobileBottomTabs() {
   const pathname = usePathname();
   const { user } = useAuth();
-  const items = NAV_ITEMS.filter(
-    (item: any) => !item.adminOnly || user?.role === "ADMIN" || user?.role === "SUPER_ADMIN",
-  );
+  const items = visibleItems(user?.role);
   // Show 5 most important items on bottom bar
   const bottomItems = items.slice(0, 5);
 
@@ -170,9 +177,7 @@ function MobileSlideOver() {
   const { mobileOpen, setMobileOpen } = useSidebar();
   const pathname = usePathname();
   const { user, logout } = useAuth();
-  const items = NAV_ITEMS.filter(
-    (item: any) => !item.adminOnly || user?.role === "ADMIN" || user?.role === "SUPER_ADMIN",
-  );
+  const items = visibleItems(user?.role);
   // Items not in the bottom bar
   const overflowItems = items.slice(5);
 

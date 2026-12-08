@@ -12,13 +12,14 @@ export class ReportsRepository {
   async findAttendanceReport(params: {
     from: Date;
     to: Date;
-    shopId?: string;
+    /** Filtre de périmètre déjà calculé (`{ shopId: ... }` ou `{}`). */
+    shopFilter?: Record<string, any>;
     workerId?: string;
   }) {
     return this.prisma.attendance.findMany({
       where: {
+        ...(params.shopFilter ?? {}),
         attendanceDate: { gte: params.from, lte: params.to },
-        shopId: params.shopId ?? undefined,
         workerId: params.workerId ?? undefined,
       },
       include: {
@@ -35,7 +36,8 @@ export class ReportsRepository {
   async findPenaltyReport(params: {
     from: Date;
     to: Date;
-    shopId?: string;
+    /** Filtre de périmètre déjà calculé (`{ shopId: ... }` ou `{}`). */
+    shopFilter?: Record<string, any>;
     status?: string;
   }) {
     return this.prisma.penalty.findMany({
@@ -43,7 +45,7 @@ export class ReportsRepository {
         createdAt: { gte: params.from, lte: params.to },
         status: params.status as any,
         worker: {
-          shopId: params.shopId ?? undefined,
+          ...(params.shopFilter ?? {}),
         },
       },
       include: {

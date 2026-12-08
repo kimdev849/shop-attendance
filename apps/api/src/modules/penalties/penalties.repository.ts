@@ -66,6 +66,14 @@ export class PenaltiesRepository {
     return this.prisma.penalty.update({ where: { id }, data });
   }
 
+  async shopCompanyId(shopId: string) {
+    const shop = await this.prisma.shop.findUnique({
+      where: { id: shopId },
+      select: { companyId: true },
+    });
+    return shop?.companyId ?? null;
+  }
+
   async findPendingRules() {
     return this.prisma.penaltyRule.findMany({
       orderBy: { fromMinutes: "asc" },

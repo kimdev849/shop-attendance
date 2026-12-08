@@ -17,7 +17,9 @@ describe("UsersService — protection SUPER_ADMIN", () => {
       create: jest.fn().mockImplementation((d: any) => ({ id: "new", ...d })),
       update: jest.fn().mockImplementation((_id: string, d: any) => ({ id: "a1", ...d })),
     };
-    service = new UsersService(repository);
+    service = new UsersService(repository, {
+      companyFilter: jest.fn().mockReturnValue({}),
+    } as any);
   });
 
   describe("create", () => {
@@ -63,8 +65,9 @@ describe("UsersService — protection SUPER_ADMIN", () => {
     });
 
     it("refuse la promotion en SUPER_ADMIN par un ADMIN", async () => {
-      repository.findById.mockResolvedValue(adminUser);
-      const actor: Actor = { userId: "a1", role: "ADMIN" };
+      // Cible et acteur dans la même entreprise : seul le rôle est en cause.
+      repository.findById.mockResolvedValue({ ...adminUser, companyId: "company-1" });
+      const actor: Actor = { userId: "a1", role: "ADMIN", companyId: "company-1" };
       await expect(service.update("a1", { role: "SUPER_ADMIN" } as any, actor)).rejects.toThrow(
         ForbiddenException,
       );

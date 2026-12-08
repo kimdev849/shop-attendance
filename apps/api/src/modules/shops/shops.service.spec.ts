@@ -16,7 +16,10 @@ describe("ShopsService", () => {
       update: jest.fn(),
     };
     auditService = { log: jest.fn() };
-    service = new ShopsService(repository, auditService);
+    service = new ShopsService(repository, auditService, {
+      shopFilter: jest.fn().mockResolvedValue({}),
+      assertShopAccess: jest.fn().mockResolvedValue(undefined),
+    } as any);
   });
 
   it("crée un shop avec les champs fournis et journalise l'action", async () => {
@@ -24,9 +27,9 @@ describe("ShopsService", () => {
     repository.findByCode.mockResolvedValue(null);
     repository.create.mockResolvedValue({ id: "s1", ...dto });
 
-    const result = await service.create(dto as any, "admin-1");
+    const result = await service.create(dto as any, { userId: "admin-1", role: "SUPER_ADMIN" } as any);
 
-    expect(repository.create).toHaveBeenCalledWith(dto);
+    expect(repository.create).toHaveBeenCalledWith({ ...dto, companyId: null });
     expect(result).toEqual({ id: "s1", ...dto });
     expect(auditService.log).toHaveBeenCalledWith(
       expect.objectContaining({ action: "SHOP_CREATED", metadata: { name: dto.name, code: dto.code } }),

@@ -51,7 +51,13 @@ export class NotificationsService {
   }
 
   /**
-   * Émet une notification métier vers tous les utilisateurs ADMIN + SUPER_ADMIN.
+   * Émet une notification métier vers les ADMIN concernés + le SUPER_ADMIN.
+   * Seuls les admins de l'entreprise du shop sont notifiés : une hausse de
+   * retard chez un client ne doit pas apparaître chez un autre.
+   *
+   * Sans `companyId` (événement sans shop identifié), on notifie les admins
+   * sans entreprise pour ne pas élargir la diffusion.
+   *
    * Jamais bloquant : un échec est loggué mais ne fait pas échouer l'opération
    * métier appelante (pointage, absence, pénalité...).
    */
@@ -61,14 +67,16 @@ export class NotificationsService {
     message: string;
     entity?: string;
     entityId?: string;
+    companyId?: string | null;
   }): Promise<void> {
     try {
-      const admins = await this.repository.findAdminUsers();
+      const { companyId, ...notification } = params;
+      const admins = await this.repository.findAdminUsers(companyId ?? null);
       if (admins.length === 0) return;
       await this.repository.createMany(
         admins.map((admin) => ({
           userId: admin.id,
-          ...params,
+          ...notification,
         })),
       );
     } catch (err) {

@@ -185,6 +185,7 @@ const ACTION_LABELS: Record<string, string> = {
   ABSENCE_VALIDATED: "Absence validée", ABSENCE_REJECTED: "Absence rejetée",
   PENALTY_APPROVED: "Pénalité approuvée", PENALTY_REJECTED: "Pénalité rejetée",
   PENALTY_CANCELLED: "Pénalité annulée",
+  COMPANY_CREATED: "Entreprise créée", COMPANY_UPDATED: "Entreprise modifiée",
 };
 function actionLabel(action: string) { return ACTION_LABELS[action] ?? action.replace(/_/g, " "); }
 function actionIcon(action: string) {

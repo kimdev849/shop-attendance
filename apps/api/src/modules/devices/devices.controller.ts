@@ -1,7 +1,9 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { UserRole } from "@prisma/client";
+import { CurrentUser } from "../../common/decorators/current-user.decorator";
 import { Public } from "../../common/decorators/public.decorator";
+import { ScopeActor } from "../../common/tenant/tenant.service";
 import { Roles } from "../../common/decorators/roles.decorator";
 import { RolesGuard } from "../../common/guards/roles.guard";
 import { CreateDeviceDto } from "./dto/create-device.dto";
@@ -40,30 +42,34 @@ export class DevicesController {
   @Get()
   @Roles(UserRole.ADMIN, UserRole.SHOP_MANAGER)
   findAll(
+    @CurrentUser() actor: ScopeActor,
     @Query("search") search?: string,
     @Query("shopId") shopId?: string,
     @Query("status") status?: string,
     @Query("page") page?: string,
     @Query("limit") limit?: string,
   ) {
-    return this.devicesService.findAll({
-      search,
-      shopId,
-      status,
-      page: page ? Number(page) : undefined,
-      limit: limit ? Number(limit) : undefined,
-    });
+    return this.devicesService.findAll(
+      {
+        search,
+        shopId,
+        status,
+        page: page ? Number(page) : undefined,
+        limit: limit ? Number(limit) : undefined,
+      },
+      actor,
+    );
   }
 
   @Get(":id")
   @Roles(UserRole.ADMIN, UserRole.SHOP_MANAGER)
-  findOne(@Param("id") id: string) {
-    return this.devicesService.findOne(id);
+  findOne(@Param("id") id: string, @CurrentUser() actor: ScopeActor) {
+    return this.devicesService.findOne(id, actor);
   }
 
   @Patch(":id")
   @Roles(UserRole.ADMIN)
-  update(@Param("id") id: string, @Body() dto: UpdateDeviceDto) {
-    return this.devicesService.update(id, dto);
+  update(@Param("id") id: string, @Body() dto: UpdateDeviceDto, @CurrentUser() actor: ScopeActor) {
+    return this.devicesService.update(id, dto, actor);
   }
 }

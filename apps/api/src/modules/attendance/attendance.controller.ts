@@ -1,7 +1,9 @@
 import { Body, Controller, Get, Param, Post, Query, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { UserRole } from "@prisma/client";
+import { CurrentUser } from "../../common/decorators/current-user.decorator";
 import { Public } from "../../common/decorators/public.decorator";
+import { ScopeActor } from "../../common/tenant/tenant.service";
 import { Roles } from "../../common/decorators/roles.decorator";
 import { RolesGuard } from "../../common/guards/roles.guard";
 import { AttendanceService } from "./attendance.service";
@@ -30,15 +32,15 @@ export class AttendanceController {
   @UseGuards(RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.SHOP_MANAGER)
   @Get()
-  findAll(@Query() query: QueryAttendanceDto) {
-    return this.attendanceService.findAll(query);
+  findAll(@Query() query: QueryAttendanceDto, @CurrentUser() actor: ScopeActor) {
+    return this.attendanceService.findAll(query, actor);
   }
 
   @ApiBearerAuth()
   @UseGuards(RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.SHOP_MANAGER, UserRole.WORKER)
   @Get(":id")
-  findOne(@Param("id") id: string) {
-    return this.attendanceService.findOne(id);
+  findOne(@Param("id") id: string, @CurrentUser() actor: ScopeActor) {
+    return this.attendanceService.findOne(id, actor);
   }
 }

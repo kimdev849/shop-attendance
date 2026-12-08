@@ -2,6 +2,7 @@ import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from "@ne
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { UserRole, WorkerStatus } from "@prisma/client";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
+import { ScopeActor } from "../../common/tenant/tenant.service";
 import { Public } from "../../common/decorators/public.decorator";
 import { Roles } from "../../common/decorators/roles.decorator";
 import { RolesGuard } from "../../common/guards/roles.guard";
@@ -41,13 +42,14 @@ export class WorkersController {
 
   @Post()
   @Roles(UserRole.ADMIN, UserRole.SHOP_MANAGER)
-  create(@Body() dto: CreateWorkerDto, @CurrentUser("userId") userId: string) {
-    return this.workersService.create(dto, userId);
+  create(@Body() dto: CreateWorkerDto, @CurrentUser() actor: ScopeActor) {
+    return this.workersService.create(dto, actor);
   }
 
   @Get()
   @Roles(UserRole.ADMIN, UserRole.SHOP_MANAGER)
   findAll(
+    @CurrentUser() actor: ScopeActor,
     @Query("search") search?: string,
     @Query("shopId") shopId?: string,
     @Query("status") status?: WorkerStatus,
@@ -56,39 +58,42 @@ export class WorkersController {
     @Query("sortBy") sortBy?: string,
     @Query("sortOrder") sortOrder?: 'asc' | 'desc',
   ) {
-    return this.workersService.findAll({
-      search,
-      shopId,
-      status,
-      page: page ? Number(page) : undefined,
-      limit: limit ? Number(limit) : undefined,
-      sortBy,
-      sortOrder,
-    });
+    return this.workersService.findAll(
+      {
+        search,
+        shopId,
+        status,
+        page: page ? Number(page) : undefined,
+        limit: limit ? Number(limit) : undefined,
+        sortBy,
+        sortOrder,
+      },
+      actor,
+    );
   }
 
   @Get(":id")
   @Roles(UserRole.ADMIN, UserRole.SHOP_MANAGER, UserRole.WORKER)
-  findOne(@Param("id") id: string) {
-    return this.workersService.findOne(id);
+  findOne(@Param("id") id: string, @CurrentUser() actor: ScopeActor) {
+    return this.workersService.findOne(id, actor);
   }
 
   @Patch(":id")
   @Roles(UserRole.ADMIN, UserRole.SHOP_MANAGER)
-  update(@Param("id") id: string, @Body() dto: UpdateWorkerDto, @CurrentUser("userId") userId: string) {
-    return this.workersService.update(id, dto, userId);
+  update(@Param("id") id: string, @Body() dto: UpdateWorkerDto, @CurrentUser() actor: ScopeActor) {
+    return this.workersService.update(id, dto, actor);
   }
 
   @Patch(":id/activate")
   @Roles(UserRole.ADMIN, UserRole.SHOP_MANAGER)
-  activate(@Param("id") id: string, @CurrentUser("userId") userId: string) {
-    return this.workersService.setStatus(id, WorkerStatus.ACTIVE, userId);
+  activate(@Param("id") id: string, @CurrentUser() actor: ScopeActor) {
+    return this.workersService.setStatus(id, WorkerStatus.ACTIVE, actor);
   }
 
   @Patch(":id/deactivate")
   @Roles(UserRole.ADMIN, UserRole.SHOP_MANAGER)
-  deactivate(@Param("id") id: string, @CurrentUser("userId") userId: string) {
-    return this.workersService.setStatus(id, WorkerStatus.INACTIVE, userId);
+  deactivate(@Param("id") id: string, @CurrentUser() actor: ScopeActor) {
+    return this.workersService.setStatus(id, WorkerStatus.INACTIVE, actor);
   }
 
   @Post(":id/schedules")
@@ -96,9 +101,9 @@ export class WorkersController {
   assignSchedule(
     @Param("id") id: string,
     @Body() dto: AssignScheduleDto,
-    @CurrentUser("userId") userId: string,
+    @CurrentUser() actor: ScopeActor,
   ) {
-    return this.workersService.assignSchedule(id, dto, userId);
+    return this.workersService.assignSchedule(id, dto, actor);
   }
 
   // --- Mot de passe personnel (empreinte) ---
@@ -108,15 +113,15 @@ export class WorkersController {
   setPin(
     @Param("id") id: string,
     @Body("pin") pin: string,
-    @CurrentUser("userId") userId: string,
+    @CurrentUser() actor: ScopeActor,
   ) {
-    return this.workersService.setPin(id, pin, userId);
+    return this.workersService.setPin(id, pin, actor);
   }
 
   @Patch(":id/reset-pin")
   @Roles(UserRole.ADMIN, UserRole.SHOP_MANAGER)
-  resetPin(@Param("id") id: string, @CurrentUser("userId") userId: string) {
-    return this.workersService.resetPin(id, userId);
+  resetPin(@Param("id") id: string, @CurrentUser() actor: ScopeActor) {
+    return this.workersService.resetPin(id, actor);
   }
 
   @Public()
@@ -137,15 +142,15 @@ export class WorkersController {
     @Param("id") id: string,
     @Body("facePhoto") facePhoto: string,
     @Body("faceDescriptor") faceDescriptor: string | undefined,
-    @CurrentUser("userId") userId: string,
+    @CurrentUser() actor: ScopeActor,
   ) {
-    return this.workersService.setFacePhoto(id, facePhoto, userId, faceDescriptor);
+    return this.workersService.setFacePhoto(id, facePhoto, actor, faceDescriptor);
   }
 
   @Get(":id/face-photo")
   @Roles(UserRole.ADMIN, UserRole.SHOP_MANAGER)
-  getFacePhoto(@Param("id") id: string) {
-    return this.workersService.getFacePhoto(id);
+  getFacePhoto(@Param("id") id: string, @CurrentUser() actor: ScopeActor) {
+    return this.workersService.getFacePhoto(id, actor);
   }
 
   @Public()
@@ -159,7 +164,7 @@ export class WorkersController {
 
   @Patch(":id/remove-face-photo")
   @Roles(UserRole.ADMIN, UserRole.SHOP_MANAGER)
-  removeFacePhoto(@Param("id") id: string, @CurrentUser("userId") userId: string) {
-    return this.workersService.removeFacePhoto(id, userId);
+  removeFacePhoto(@Param("id") id: string, @CurrentUser() actor: ScopeActor) {
+    return this.workersService.removeFacePhoto(id, actor);
   }
 }

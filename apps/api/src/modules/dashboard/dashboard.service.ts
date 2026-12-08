@@ -1,24 +1,31 @@
 import { Injectable, Logger } from "@nestjs/common";
+import { ScopeActor, TenantService } from "../../common/tenant/tenant.service";
 import { DashboardRepository } from "./dashboard.repository";
 
 @Injectable()
 export class DashboardService {
   private readonly logger = new Logger(DashboardService.name);
 
-  constructor(private readonly repository: DashboardRepository) {}
+  constructor(
+    private readonly repository: DashboardRepository,
+    private readonly tenant: TenantService,
+  ) {}
 
-  async getStats() {
+  async getStats(actor?: ScopeActor) {
     try {
+      // Toutes les statistiques sont limitées aux shops de l'entreprise.
+      const shopIds = await this.tenant.accessibleShopIds(actor);
+      const shopFilter = await this.tenant.shopFilter(actor, "shopId");
       const [totalShops, totalWorkers, totalDevices, presentToday, lateToday, absentToday, totalPenaltiesAmountPending, totalPenaltiesAmountApproved] =
         await Promise.all([
-          this.repository.countShops(),
-          this.repository.countWorkers(),
-          this.repository.countDevices(),
-          this.repository.countTodayAttendance("ON_TIME"),
-          this.repository.countTodayAttendance("LATE"),
-          this.repository.countTodayAttendance("ABSENT"),
-          this.repository.sumPendingPenalties(),
-          this.repository.sumApprovedPenalties(),
+          this.repository.countShops(shopIds),
+          this.repository.countWorkers(shopFilter),
+          this.repository.countDevices(shopFilter),
+          this.repository.countTodayAttendance("ON_TIME", shopFilter),
+          this.repository.countTodayAttendance("LATE", shopFilter),
+          this.repository.countTodayAttendance("ABSENT", shopFilter),
+          this.repository.sumPendingPenalties(shopFilter),
+          this.repository.sumApprovedPenalties(shopFilter),
         ]);
 
       return {

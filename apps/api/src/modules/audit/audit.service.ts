@@ -1,9 +1,13 @@
 import { Injectable } from "@nestjs/common";
+import { ScopeActor, TenantService } from "../../common/tenant/tenant.service";
 import { AuditRepository } from "./audit.repository";
 
 @Injectable()
 export class AuditService {
-  constructor(private readonly repository: AuditRepository) {}
+  constructor(
+    private readonly repository: AuditRepository,
+    private readonly tenant: TenantService,
+  ) {}
 
   async log(params: {
     userId?: string;
@@ -21,13 +25,19 @@ export class AuditService {
     entity?: string;
     page?: number;
     limit?: number;
-  }) {
+  }, actor?: ScopeActor) {
     const { userId, action, entity, page = 1, limit = 50 } = params;
 
     const where: any = {};
-    // Les actions du compte SUPER_ADMIN (support) ne sont pas exposées
-    // au dashboard client.
-    where.user = { role: { not: "SUPER_ADMIN" } };
+    // Le SUPER_ADMIN (support) voit tout le journal. Pour un ADMIN, les
+    // actions du compte support ne sont pas exposées et le périmètre est
+    // limité aux comptes de son entreprise.
+    if (actor?.role !== "SUPER_ADMIN") {
+      where.user = {
+        role: { not: "SUPER_ADMIN" },
+        ...this.tenant.companyFilter(actor),
+      };
+    }
     if (userId) where.userId = userId;
     if (action) where.action = action;
     if (entity) where.entity = entity;

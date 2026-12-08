@@ -1,19 +1,36 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { DayOfWeek } from "@prisma/client";
+import { ScopeActor } from "../../common/tenant/tenant.service";
+import { TenantService } from "../../common/tenant/tenant.service";
 import { SchedulesRepository } from "./schedules.repository";
 import { UpdateScheduleDto } from "./dto/update-schedule.dto";
 
 @Injectable()
 export class SchedulesService {
-  constructor(private readonly repository: SchedulesRepository) {}
+  constructor(
+    private readonly repository: SchedulesRepository,
+    private readonly tenant: TenantService,
+  ) {}
 
-  findAll(params: { workerId?: string; shopId?: string; dayOfWeek?: DayOfWeek }) {
-    return this.repository.findMany(params);
+  async findAll(params: { workerId?: string; shopId?: string; dayOfWeek?: DayOfWeek }, actor?: ScopeActor) {
+    const scope = await this.tenant.shopFilter(actor, 'shopId');
+    // Un shopId explicite hors périmètre ne doit rien renvoyer.
+    const shopFilter = scope.shopId
+      ? params.shopId
+        ? { shopId: { in: (scope.shopId.in as string[]).filter((id) => id === params.shopId) } }
+        : scope
+      : { shopId: params.shopId };
+    return this.repository.findMany({
+      workerId: params.workerId,
+      dayOfWeek: params.dayOfWeek,
+      shopFilter,
+    });
   }
 
-  async findOne(id: string) {
+  async findOne(id: string, actor?: ScopeActor) {
     const schedule = await this.repository.findById(id);
     if (!schedule) throw new NotFoundException("Horaire introuvable.");
+    await this.tenant.assertShopAccess(actor, schedule.shopId);
     return schedule;
   }
 
@@ -33,8 +50,8 @@ export class SchedulesService {
     });
   }
 
-  async update(id: string, dto: any) {
-    const existing = await this.findOne(id) as any;
+  async update(id: string, dto: any, actor?: ScopeActor) {
+    const existing = await this.findOne(id, actor) as any;
     // Update only the fields that are provided
     return this.repository.upsert({
       workerId: existing.workerId,
@@ -46,8 +63,9 @@ export class SchedulesService {
     });
   }
 
-  async remove(id: string) {
+  async remove(id: string, actor?: ScopeActor) {
     // Soft delete or actual delete depending on business rules
+    await this.findOne(id, actor);
     return this.repository.delete(id);
   }
 

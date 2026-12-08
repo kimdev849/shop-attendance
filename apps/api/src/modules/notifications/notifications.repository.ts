@@ -28,10 +28,22 @@ export class NotificationsRepository {
     return this.prisma.notification.count({ where });
   }
 
-  /** Destinataires des notifications métier : ADMIN + SUPER_ADMIN (support). */
-  async findAdminUsers() {
+  /**
+   * Destinataires des notifications métier : SUPER_ADMIN (support) + les
+   * ADMIN de l'entreprise concernée uniquement.
+   */
+  async findAdminUsers(companyId?: string | null) {
     return this.prisma.user.findMany({
-      where: { role: { in: [UserRole.ADMIN, UserRole.SUPER_ADMIN] }, isActive: true },
+      where: {
+        isActive: true,
+        OR: [
+          { role: UserRole.SUPER_ADMIN },
+          {
+            role: UserRole.ADMIN,
+            companyId: companyId ?? null,
+          },
+        ],
+      },
       select: { id: true },
     });
   }

@@ -34,6 +34,12 @@ enum ShopStatus {
   INACTIVE
 }
 
+// Client du SaaS : chaque entreprise regroupe ses shops et ses comptes.
+enum CompanyStatus {
+  ACTIVE
+  INACTIVE
+}
+
 enum DeviceStatus {
   ONLINE
   OFFLINE
@@ -92,6 +98,8 @@ model User {
   passwordHash String
   role         UserRole @default(WORKER)
   isActive     Boolean  @default(true)
+  companyId    String?
+  company      Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -105,7 +113,26 @@ model User {
   passwordResetTokens PasswordResetToken[]
 
   @@index([role])
+  @@index([companyId])
   @@map("users")
+}
+
+// Entreprise cliente : vue d'ensemble réservée au SUPER_ADMIN.
+model Company {
+  id           String        @id @default(uuid())
+  name         String
+  code         String        @unique
+  contactEmail String?
+  phone        String?
+  status       CompanyStatus @default(ACTIVE)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  shops Shop[]
+  users User[]
+
+  @@index([status])
+  @@map("companies")
 }
 
 model RefreshToken {
@@ -144,6 +171,8 @@ model Shop {
   city      String?
   managerId String?
   manager   User?      @relation("ShopManager", fields: [managerId], references: [id])
+  companyId String?
+  company   Company?   @relation(fields: [companyId], references: [id], onDelete: SetNull)
   status    ShopStatus @default(ACTIVE)
   createdAt DateTime   @default(now())
   updatedAt DateTime   @updatedAt
@@ -155,6 +184,7 @@ model Shop {
   absences    Absence[]
 
   @@index([status])
+  @@index([companyId])
   @@map("shops")
 }
 

@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { AttendanceStatus, NotificationType } from "@prisma/client";
+import { ScopeActor, TenantService } from "../../common/tenant/tenant.service";
 import { AuditService } from "../audit/audit.service";
 import { NotificationsService } from "../notifications/notifications.service";
 import { DevicesService } from "../devices/devices.service";
@@ -46,6 +47,7 @@ export class AttendanceService {
     private readonly schedulesService: SchedulesService,
     private readonly penaltyCalculator: PenaltyCalculatorService,
     private readonly checkInPhotoService: CheckInPhotoService,
+    private readonly tenant: TenantService,
   ) {}
 
   async checkIn(dto: CheckInDto): Promise<CheckInResult> {
@@ -259,6 +261,7 @@ export class AttendanceService {
         message: `${worker.firstName} ${worker.lastName} (${worker.employeeNumber}) est arrivé avec ${latenessMinutes} minute(s) de retard au shop ${shop.name}.`,
         entity: "Attendance",
         entityId: attendance.id,
+        companyId: shop.companyId ?? null,
       });
     }
 
@@ -266,13 +269,17 @@ export class AttendanceService {
     return this.toResult(attendance, penalty, 'CHECK_IN');
   }
 
-  async findAll(query: QueryAttendanceDto) {
+  async findAll(query: QueryAttendanceDto, actor?: ScopeActor) {
     const page = query.page ? Number(query.page) : 1;
     const limit = query.limit ? Number(query.limit) : 20;
     const sortOrder = query.sortOrder ?? 'desc';
 
+    // Cloisonnement par entreprise : quand un périmètre existe (`shopId: { in }`)
+    // il prime et le shopId demandé est ignoré s'il en sort.
+    const scope = await this.tenant.shopFilter(actor, 'shopId');
+    const scoped = 'shopId' in scope;
     const where: any = {
-      shopId: query.shopId ?? undefined,
+      ...scope,
       workerId: query.workerId ?? undefined,
       status: query.status ?? undefined,
       attendanceDate: {
@@ -280,6 +287,10 @@ export class AttendanceService {
         lte: query.to ? this.dateOnly(new Date(query.to)) : undefined,
       },
     };
+
+    if (!scoped) {
+      where.shopId = query.shopId ?? undefined;
+    }
 
     if (query.search) {
       where.worker = {
@@ -308,9 +319,14 @@ export class AttendanceService {
     return { data, total, page, limit, totalPages: Math.ceil(total / limit) };
   }
 
-  async findOne(id: string) {
+  async findOne(id: string, actor?: ScopeActor) {
     const attendance = await this.repository.findById(id);
     if (!attendance) throw new NotFoundException("Pointage introuvable.");
+    await this.tenant.assertShopAccess(actor, attendance.shopId);
+    // Un WORKER ne consulte que ses propres pointages.
+    if (actor?.role === 'WORKER' && (attendance as any).worker?.userId !== actor.userId) {
+      throw new NotFoundException("Pointage introuvable.");
+    }
     return attendance;
   }
 

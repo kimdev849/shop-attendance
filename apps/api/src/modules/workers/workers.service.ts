@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { WorkerStatus } from "@prisma/client";
 import * as bcrypt from "bcryptjs";
+import { ScopeActor, TenantService } from "../../common/tenant/tenant.service";
 import { AuditService } from "../audit/audit.service";
 import { WorkersRepository } from "./workers.repository";
 import { CreateWorkerDto } from "./dto/create-worker.dto";
@@ -21,16 +22,19 @@ export class WorkersService {
     // désactivé — flux simplifié avec mot de passe, code gardé au cas où
     // private readonly faceRecognitionService: FaceRecognitionService,
     private readonly checkInPhotoService: CheckInPhotoService,
+    private readonly tenant: TenantService,
   ) {}
 
-  async create(dto: CreateWorkerDto, actorUserId?: string) {
+  async create(dto: CreateWorkerDto, actor?: ScopeActor) {
     const existing = await this.repository.findByEmployeeNumber(dto.employeeNumber);
     if (existing) {
       throw new ConflictException("Un travailleur avec ce matricule existe deja.");
     }
+    // Impossible d'affecter un travailleur à un shop d'une autre entreprise.
+    await this.tenant.assertShopAccess(actor, (dto as any).shopId);
     const worker = await this.repository.create(dto);
     await this.auditService.log({
-      userId: actorUserId,
+      userId: actor?.userId,
       action: "WORKER_CREATED",
       entity: "Worker",
       entityId: worker.id,
@@ -47,11 +51,15 @@ export class WorkersService {
     limit?: number;
     sortBy?: string;
     sortOrder?: 'asc' | 'desc';
-  }) {
+  }, actor?: ScopeActor) {
     const { search, shopId, status, page = 1, limit = 20, sortBy, sortOrder = 'asc' } = params;
 
-    const where = {
-      shopId: shopId ?? undefined,
+    // Cloisonnement : filtre sur les shops accessibles (ignore le shopId demandé
+    // s'il est hors périmètre).
+    const scope = await this.tenant.shopFilter(actor, 'shopId');
+    const where: any = {
+      ...scope,
+      ...(scope.shopId ? {} : { shopId: shopId ?? undefined }),
       status: status ?? undefined,
       OR: search
         ? [
@@ -81,17 +89,21 @@ export class WorkersService {
     return { data, total, page, limit, totalPages: Math.ceil(total / limit) };
   }
 
-  async findOne(id: string) {
+  async findOne(id: string, actor?: ScopeActor) {
     const worker = await this.repository.findByIdWithRelations(id);
     if (!worker) throw new NotFoundException("Travailleur introuvable.");
+    await this.tenant.assertShopAccess(actor, worker.shopId);
     return worker;
   }
 
-  async update(id: string, dto: UpdateWorkerDto, actorUserId?: string) {
-    await this.ensureExists(id);
+  async update(id: string, dto: UpdateWorkerDto, actor?: ScopeActor) {
+    await this.ensureExists(id, actor);
+    if ((dto as any).shopId !== undefined) {
+      await this.tenant.assertShopAccess(actor, (dto as any).shopId);
+    }
     const worker = await this.repository.update(id, dto);
     await this.auditService.log({
-      userId: actorUserId,
+      userId: actor?.userId,
       action: "WORKER_UPDATED",
       entity: "Worker",
       entityId: id,
@@ -105,11 +117,11 @@ export class WorkersService {
     return worker;
   }
 
-  async setStatus(id: string, status: WorkerStatus, actorUserId?: string) {
-    await this.ensureExists(id);
+  async setStatus(id: string, status: WorkerStatus, actor?: ScopeActor) {
+    await this.ensureExists(id, actor);
     const worker = await this.repository.update(id, { status });
     await this.auditService.log({
-      userId: actorUserId,
+      userId: actor?.userId,
       action: `WORKER_STATUS_${status}`,
       entity: "Worker",
       entityId: id,
@@ -122,8 +134,8 @@ export class WorkersService {
     return worker;
   }
 
-  async assignSchedule(workerId: string, dto: AssignScheduleDto, actorUserId?: string) {
-    const worker = await this.ensureExists(workerId);
+  async assignSchedule(workerId: string, dto: AssignScheduleDto, actor?: ScopeActor) {
+    const worker = await this.ensureExists(workerId, actor);
     if (!worker.shopId) {
       throw new ConflictException(
         "Le travailleur doit d'abord etre affecte a un shop avant de recevoir un horaire.",
@@ -135,7 +147,7 @@ export class WorkersService {
     const schedule = await this.repository.assignSchedule(workerId, dto, worker.shopId);
 
     await this.auditService.log({
-      userId: actorUserId,
+      userId: actor?.userId,
       action: "WORKER_SCHEDULE_ASSIGNED",
       entity: "Schedule",
       entityId: schedule.id,
@@ -150,9 +162,10 @@ export class WorkersService {
     return schedule;
   }
 
-  private async ensureExists(id: string) {
+  private async ensureExists(id: string, actor?: ScopeActor) {
     const worker = await this.repository.findById(id);
     if (!worker) throw new NotFoundException("Travailleur introuvable.");
+    await this.tenant.assertShopAccess(actor, worker.shopId);
     return worker;
   }
 
@@ -179,15 +192,15 @@ export class WorkersService {
 
   // --- Mot de passe personnel ---
 
-  async setPin(id: string, pin: string, actorUserId?: string) {
-    await this.ensureExists(id);
+  async setPin(id: string, pin: string, actor?: ScopeActor) {
+    await this.ensureExists(id, actor);
     if (!pin || pin.length < 4) {
       throw new BadRequestException("Le mot de passe doit contenir au moins 4 caracteres.");
     }
     const pinHash = await bcrypt.hash(pin, 10);
     const worker = await this.repository.update(id, { pinHash, pinSetAt: new Date() });
     await this.auditService.log({
-      userId: actorUserId,
+      userId: actor?.userId,
       action: "WORKER_PIN_SET",
       entity: "Worker",
       entityId: id,
@@ -221,11 +234,11 @@ export class WorkersService {
     };
   }
 
-  async resetPin(id: string, actorUserId?: string) {
-    const worker = await this.ensureExists(id);
+  async resetPin(id: string, actor?: ScopeActor) {
+    const worker = await this.ensureExists(id, actor);
     await this.repository.update(id, { pinHash: null, pinSetAt: null });
     await this.auditService.log({
-      userId: actorUserId,
+      userId: actor?.userId,
       action: "WORKER_PIN_RESET",
       entity: "Worker",
       entityId: id,
@@ -240,11 +253,11 @@ export class WorkersService {
 
   // --- Photo faciale (Face ID) ---
 
-  async setFacePhoto(id: string, facePhoto: string, actorUserId?: string, faceDescriptor?: string) {
-    await this.ensureExists(id);
+  async setFacePhoto(id: string, facePhoto: string, actor?: ScopeActor, faceDescriptor?: string) {
+    await this.ensureExists(id, actor);
     await this.repository.update(id, { facePhoto, facePhotoSetAt: new Date(), ...(faceDescriptor !== undefined ? { faceDescriptor } : {}) });
     await this.auditService.log({
-      userId: actorUserId,
+      userId: actor?.userId,
       action: "WORKER_FACE_SET",
       entity: "Worker",
       entityId: id,
@@ -257,9 +270,10 @@ export class WorkersService {
     return { success: true };
   }
 
-  async getFacePhoto(id: string) {
+  async getFacePhoto(id: string, actor?: ScopeActor) {
     const worker = await this.repository.findById(id);
     if (!worker || !worker.facePhoto) return null;
+    await this.tenant.assertShopAccess(actor, worker.shopId);
     return { facePhoto: worker.facePhoto };
   }
 
@@ -288,11 +302,11 @@ export class WorkersService {
   // aucun client ne les appelait plus. Le seul chemin d'upload photo passe
   // désormais par attendance.service.ts (checkInPhoto du CheckInDto).)
 
-  async removeFacePhoto(id: string, actorUserId?: string) {
-    await this.ensureExists(id);
+  async removeFacePhoto(id: string, actor?: ScopeActor) {
+    await this.ensureExists(id, actor);
     await this.repository.update(id, { facePhoto: null, facePhotoSetAt: null, faceDescriptor: null });
     await this.auditService.log({
-      userId: actorUserId,
+      userId: actor?.userId,
       action: "WORKER_FACE_REMOVED",
       entity: "Worker",
       entityId: id,

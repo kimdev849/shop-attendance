@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { NotificationType, PenaltyStatus } from "@prisma/client";
+import { ScopeActor, TenantService } from "../../common/tenant/tenant.service";
 import { AuditService } from "../audit/audit.service";
 import { NotificationsService } from "../notifications/notifications.service";
 import { PenaltiesRepository } from "./penalties.repository";
@@ -11,17 +12,21 @@ export class PenaltiesService {
     private readonly repository: PenaltiesRepository,
     private readonly auditService: AuditService,
     private readonly notificationsService: NotificationsService,
+    private readonly tenant: TenantService,
   ) {}
 
-  async findAll(params: PenaltyQueryParams) {
+  async findAll(params: PenaltyQueryParams, actor?: ScopeActor) {
     const { search, status, workerId, shopId, page = 1, limit = 20, sortBy, sortOrder = 'desc' } = params;
 
+    const scope = await this.tenant.shopFilter(actor, 'shopId');
     const where: any = {
       status: status ?? undefined,
       workerId: workerId ?? undefined,
     };
 
-    if (shopId) {
+    if (scope.shopId) {
+      where.worker = { ...where.worker, shopId: scope.shopId };
+    } else if (shopId) {
       where.worker = { ...where.worker, shopId };
     }
 
@@ -52,14 +57,23 @@ export class PenaltiesService {
     return { data, total, page, limit, totalPages: Math.ceil(total / limit) };
   }
 
-  async findOne(id: string) {
+  /** Entreprise du shop du travailleur pénalisé (destinataires ciblés). */
+  private async companyIdFor(penalty: any): Promise<string | null> {
+    const shopId = penalty?.worker?.shopId;
+    if (!shopId) return null;
+    return (await this.repository.shopCompanyId(shopId)) ?? null;
+  }
+
+  async findOne(id: string, actor?: ScopeActor) {
     const penalty = await this.repository.findById(id);
     if (!penalty) throw new NotFoundException("Pénalité introuvable.");
+    await this.tenant.assertShopAccess(actor, (penalty as any).worker?.shopId);
     return penalty;
   }
 
-  async approve(id: string, actorUserId: string) {
-    const penalty = await this.findOne(id);
+  async approve(id: string, actor: ScopeActor) {
+    const penalty = await this.findOne(id, actor);
+    const actorUserId = actor.userId;
     if (penalty.status !== PenaltyStatus.PENDING) {
       throw new BadRequestException("Seule une pénalité EN ATTENTE peut être approuvée.");
     }
@@ -89,12 +103,14 @@ export class PenaltiesService {
       message: `La pénalité de ${penalty.amount} FCFA de ${workerLabel} a été approuvée.`,
       entity: "Penalty",
       entityId: id,
+      companyId: await this.companyIdFor(penalty),
     });
     return updated;
   }
 
-  async reject(id: string, actorUserId: string) {
-    const penalty = await this.findOne(id);
+  async reject(id: string, actor: ScopeActor) {
+    const penalty = await this.findOne(id, actor);
+    const actorUserId = actor.userId;
     if (penalty.status !== PenaltyStatus.PENDING) {
       throw new BadRequestException("Seule une pénalité EN ATTENTE peut être rejetée.");
     }
@@ -124,12 +140,14 @@ export class PenaltiesService {
       message: `La pénalité de ${penalty.amount} FCFA de ${workerLabel} a été rejetée.`,
       entity: "Penalty",
       entityId: id,
+      companyId: await this.companyIdFor(penalty),
     });
     return updated;
   }
 
-  async cancel(id: string, actorUserId: string) {
-    const penalty = await this.findOne(id);
+  async cancel(id: string, actor: ScopeActor) {
+    const penalty = await this.findOne(id, actor);
+    const actorUserId = actor.userId;
     if (penalty.status === PenaltyStatus.CANCELLED) {
       throw new BadRequestException("Cette pénalité est déjà annulée.");
     }
@@ -157,6 +175,7 @@ export class PenaltiesService {
       message: `La pénalité de ${penalty.amount} FCFA de ${workerLabel} a été annulée.`,
       entity: "Penalty",
       entityId: id,
+      companyId: await this.companyIdFor(penalty),
     });
     return updated;
   }

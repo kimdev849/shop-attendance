@@ -24,4 +24,10 @@ export class CreateShopDto {
   @IsOptional()
   @IsUUID()
   managerId?: string;
+
+  /** Entreprise propriétaire du shop (rattachement géré par le SUPER_ADMIN). */
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsUUID()
+  companyId?: string | null;
 }

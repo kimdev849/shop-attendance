@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } f
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { PenaltyStatus, UserRole } from "@prisma/client";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
+import { ScopeActor } from "../../common/tenant/tenant.service";
 import { Roles } from "../../common/decorators/roles.decorator";
 import { RolesGuard } from "../../common/guards/roles.guard";
 import { CreatePenaltyRuleDto } from "./dto/create-penalty-rule.dto";
@@ -22,6 +23,7 @@ export class PenaltiesController {
   @Get()
   @Roles(UserRole.ADMIN, UserRole.SHOP_MANAGER)
   findAll(
+    @CurrentUser() actor: ScopeActor,
     @Query("search") search?: string,
     @Query("status") status?: PenaltyStatus,
     @Query("workerId") workerId?: string,
@@ -31,40 +33,43 @@ export class PenaltiesController {
     @Query("sortBy") sortBy?: string,
     @Query("sortOrder") sortOrder?: 'asc' | 'desc',
   ) {
-    return this.penaltiesService.findAll({
-      search,
-      status,
-      workerId,
-      shopId,
-      page: page ? Number(page) : undefined,
-      limit: limit ? Number(limit) : undefined,
-      sortBy,
-      sortOrder,
-    });
+    return this.penaltiesService.findAll(
+      {
+        search,
+        status,
+        workerId,
+        shopId,
+        page: page ? Number(page) : undefined,
+        limit: limit ? Number(limit) : undefined,
+        sortBy,
+        sortOrder,
+      },
+      actor,
+    );
   }
 
   @Get(":id")
   @Roles(UserRole.ADMIN, UserRole.SHOP_MANAGER)
-  findOne(@Param("id") id: string) {
-    return this.penaltiesService.findOne(id);
+  findOne(@Param("id") id: string, @CurrentUser() actor: ScopeActor) {
+    return this.penaltiesService.findOne(id, actor);
   }
 
   @Patch(":id/approve")
   @Roles(UserRole.ADMIN)
-  approve(@Param("id") id: string, @CurrentUser("userId") userId: string) {
-    return this.penaltiesService.approve(id, userId);
+  approve(@Param("id") id: string, @CurrentUser() actor: ScopeActor) {
+    return this.penaltiesService.approve(id, actor);
   }
 
   @Patch(":id/reject")
   @Roles(UserRole.ADMIN)
-  reject(@Param("id") id: string, @CurrentUser("userId") userId: string) {
-    return this.penaltiesService.reject(id, userId);
+  reject(@Param("id") id: string, @CurrentUser() actor: ScopeActor) {
+    return this.penaltiesService.reject(id, actor);
   }
 
   @Patch(":id/cancel")
   @Roles(UserRole.ADMIN)
-  cancel(@Param("id") id: string, @CurrentUser("userId") userId: string) {
-    return this.penaltiesService.cancel(id, userId);
+  cancel(@Param("id") id: string, @CurrentUser() actor: ScopeActor) {
+    return this.penaltiesService.cancel(id, actor);
   }
 }
 

@@ -41,6 +41,21 @@ export class AbsencesRepository {
     return this.prisma.absence.count({ where });
   }
 
+  async findWorkerById(id: string) {
+    return this.prisma.worker.findUnique({
+      where: { id },
+      select: { id: true, shopId: true },
+    });
+  }
+
+  async shopCompanyId(shopId: string) {
+    const shop = await this.prisma.shop.findUnique({
+      where: { id: shopId },
+      select: { companyId: true },
+    });
+    return shop?.companyId ?? null;
+  }
+
   async create(data: {
     workerId: string;
     shopId?: string;
