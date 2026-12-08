@@ -69,4 +69,27 @@ export class AuthRepository {
       data: { passwordHash },
     });
   }
+
+  async createPasswordResetToken(data: {
+    tokenHash: string;
+    userId: string;
+    expiresAt: Date;
+  }) {
+    return this.prisma.passwordResetToken.create({ data });
+  }
+
+  async findPasswordResetToken(tokenHash: string) {
+    return this.prisma.passwordResetToken.findUnique({
+      where: { tokenHash },
+      include: { user: true },
+    });
+  }
+
+  /** Marque comme utilisés tous les tokens encore valides d'un utilisateur. */
+  async invalidatePasswordResetTokens(userId: string) {
+    return this.prisma.passwordResetToken.updateMany({
+      where: { userId, usedAt: null },
+      data: { usedAt: new Date() },
+    });
+  }
 }

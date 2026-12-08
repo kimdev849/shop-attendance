@@ -146,6 +146,9 @@ export const api = {
     login: (email: string, password: string) => apiClient.post("/auth/login", { email, password }),
     changePassword: (currentPassword: string, newPassword: string) =>
       apiClient.post("/auth/change-password", { currentPassword, newPassword }),
+    forgotPassword: (email: string) => apiClient.post("/auth/forgot-password", { email }),
+    resetPassword: (token: string, newPassword: string) =>
+      apiClient.post("/auth/reset-password", { token, newPassword }),
   },
   dashboard: {
     stats: () => cachedGet("/dashboard/stats", undefined, 60_000),

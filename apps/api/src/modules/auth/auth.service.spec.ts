@@ -29,6 +29,7 @@ describe("AuthService", () => {
       repository as unknown as AuthRepository,
       jwtService,
       auditService,
+      { sendPasswordResetEmail: jest.fn() } as any,
     );
   });
 

@@ -102,6 +102,7 @@ model User {
   approvedPenalties Penalty[]  @relation("PenaltyApprovedBy")
   validatedAbsences Absence[]  @relation("AbsenceValidatedBy")
   refreshTokens  RefreshToken[]
+  passwordResetTokens PasswordResetToken[]
 
   @@index([role])
   @@map("users")
@@ -118,6 +119,21 @@ model RefreshToken {
 
   @@index([userId])
   @@map("refresh_tokens")
+}
+
+// Lien de réinitialisation "mot de passe oublié" : seul le hash du token est
+// stocké, il est à usage unique et expire (1 h par défaut).
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  tokenHash String    @unique
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@map("password_reset_tokens")
 }
 
 model Shop {

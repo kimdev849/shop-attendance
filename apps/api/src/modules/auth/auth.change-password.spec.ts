@@ -19,7 +19,9 @@ describe("AuthService — changePassword", () => {
       revokeAllRefreshTokensForUser: jest.fn().mockResolvedValue({ count: 2 }),
     };
     auditService = { log: jest.fn() };
-    service = new AuthService(repository, {} as any, auditService);
+    service = new AuthService(repository, {} as any, auditService, {
+      sendPasswordResetEmail: jest.fn(),
+    } as any);
   });
 
   it("refuse si le mot de passe actuel est incorrect", async () => {
