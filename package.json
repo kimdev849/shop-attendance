@@ -16,6 +16,7 @@
     "build:dashboard": "npm run build --workspace=apps/admin-dashboard",
     "db:migrate": "npm run prisma:migrate:deploy --workspace=apps/api",
     "db:seed": "npm run prisma:seed --workspace=apps/api",
+    "db:seed:users": "npm run prisma:seed:users --workspace=apps/api",
     "db:studio": "npm run prisma:studio --workspace=apps/api",
     "docker:up": "docker compose up -d",
     "docker:down": "docker compose down"
